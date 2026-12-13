@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -11,10 +12,10 @@ BarWidget {
   moduleName: "phren0logy.dashtext"
   implicitWidth: buttons.implicitWidth
   implicitHeight: buttons.implicitHeight
+  property var shortcuts: ({})
   property int count: -1
   property bool popupOpen: false
   property bool pending: false
-  property bool refreshQueued: false
   property bool pendingUpdated: false
   property string destination: ""
   readonly property bool available: !!bar && visible && !underFullscreen && !bar.barHidden && !bar.sessionLocked
@@ -54,15 +55,19 @@ BarWidget {
   }
   function refresh() {
     if (!available) return
-    if (counter.running) refreshQueued = true
-    else {
-      pendingUpdated = false
-      counter.request()
-    }
+    reconcile.stop()
+    counter.request()
   }
   onAvailableChanged: {
     if (available) Qt.callLater(refresh)
-    else close()
+    else {
+      close()
+      reconcile.stop()
+      counter.cancel()
+      confirmation.stop()
+      pulse.stop()
+      destination = ""
+    }
   }
   onNeedsAppChanged: {
     setHistory(false)
@@ -72,13 +77,15 @@ BarWidget {
   }
   onPopupOpenChanged: {
     if (!popupOpen) {
+      shortcutReader.cancel()
+      shortcuts = ({})
       titles.cancel()
       setHistory(false)
       drafts = []
     } else {
       selected = 0
       failed = false
-      if (!needsApp) refresh()
+      if (!needsApp) { refresh(); shortcutReader.request() }
       if (showTitles && !needsApp) titles.request()
     }
   }
@@ -153,7 +160,12 @@ BarWidget {
         root.pendingUpdated = true
         root.pending = event.pending
       }
-      if (!event.saved) return
+      // A burst of atomic replacements can hide a save behind a stash.
+      // Coalesce typing into one count check after the last pending event.
+      if (!event.saved) {
+        reconcile.restart()
+        return
+      }
       root.refresh()
       if (event.saved !== "refresh") {
         root.destination = event.saved
@@ -162,11 +174,12 @@ BarWidget {
       }
     }
   }
-  Timer {
-    interval: 30000
-    running: root.available && !root.needsApp && root.setting("autoRefresh", true) === true
-    repeat: true
-    onTriggered: root.refresh()
+  Timer { id: reconcile; interval: 1500; onTriggered: root.refresh() }
+  IdleMonitor {
+    enabled: root.available
+    timeout: 60
+    respectInhibitors: true
+    onIsIdleChanged: if (!isIdle && root.available) Qt.callLater(root.refresh)
   }
   // reader.py withholds output until the command succeeds within its byte
   // budget and deadline. A cancelled attempt must never populate a new popup.
@@ -210,20 +223,25 @@ BarWidget {
   Reader {
     id: counter
     query: "count"
+    onStarted: root.pendingUpdated = false
     onFinished: function(code, line) {
+      if (queued) return
       root.needsApp = code === 126 || code === 127 || code === 2
       const state = code === 0 ? Panel.widgetState(line) : null
       if (!state) root.count = -1
-      else if (!root.refreshQueued) {
+      else {
         if (!Style.reduceMotion && root.count >= 0 && state.count > root.count && !confirmation.running) pulse.restart()
         root.count = state.count
         // Keep a newer in-flight capture event ahead of this snapshot.
         if (!root.pendingUpdated) root.pending = state.pending
       }
-      if (root.refreshQueued) {
-        root.refreshQueued = false
-        Qt.callLater(root.refresh)
-      }
+    }
+  }
+  Reader {
+    id: shortcutReader
+    query: "shortcuts"
+    onFinished: function(code, line) {
+      if (root.popupOpen && !queued) root.shortcuts = code === 0 ? Panel.shortcuts(line) : ({})
     }
   }
   Reader {
@@ -357,11 +375,11 @@ BarWidget {
     open: root.popupOpen
     focusTarget: popup.loadedContent
     onVisibleChanged: if (!visible) root.selected = 0
-    contentWidth: popup.fittedContentWidth(Style.space(330))
+    contentWidth: popup.fittedContentWidth(Style.space(390))
     contentHeight: popup.fittedContentHeight(popup.loadedContentHeight)
 
     content: PanelKeyCatcher {
-      implicitHeight: column.implicitHeight
+      implicitHeight: column.implicitHeight + guide.height
       onCloseRequested: root.close()
       onActivateRequested: root.activate(root.entries[root.selected])
       onMoveRequested: function(dx, dy) { if (dy) move(dy) }
@@ -378,6 +396,9 @@ BarWidget {
         id: entry
         required property string label
         property string glyph: ""
+        property string shortcut: ""
+        Accessible.name: label + (shortcut ? " " + shortcut : "")
+        Accessible.role: Accessible.Button
         required property int row
         readonly property bool current: root.selected === row
         width: parent.width
@@ -411,9 +432,21 @@ BarWidget {
           font.pixelSize: Style.font.subtitle
         }
         Text {
+          id: keyLabel
+          anchors.right: parent.right
+          anchors.rightMargin: Style.spacing.controlPaddingX
+          anchors.verticalCenter: parent.verticalCenter
+          text: entry.shortcut
+          textFormat: Text.PlainText
+          color: Commons.Color.accent
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+        }
+        Text {
           anchors.fill: parent
-          leftPadding: Style.spacing.controlPaddingX + (entry.glyph ? Style.space(24) : 0)
-          rightPadding: Style.spacing.controlPaddingX
+          anchors.rightMargin: keyLabel.width + Style.spacing.controlPaddingX
+          leftPadding: Style.spacing.controlPaddingX + (entry.glyph && !Commons.I18n.rightToLeft ? Style.space(24) : 0)
+          rightPadding: Style.spacing.controlPaddingX + (entry.glyph && Commons.I18n.rightToLeft ? Style.space(24) : 0)
           verticalAlignment: Text.AlignVCenter
           textFormat: Text.PlainText
           text: entry.label
@@ -435,6 +468,8 @@ BarWidget {
         width: parent.width
         topPadding: Style.space(8)
         leftPadding: Style.spacing.controlPaddingX
+        rightPadding: Style.spacing.controlPaddingX
+        wrapMode: Text.WordWrap
         textFormat: Text.PlainText
         color: Commons.Color.accent
         font.capitalization: Font.AllUppercase
@@ -442,9 +477,23 @@ BarWidget {
         font.pixelSize: Style.font.caption
         font.bold: true
       }
+      Text {
+        id: guide
+        anchors.bottom: parent.bottom
+        width: parent.width
+        padding: Style.spacing.controlPaddingX
+        textFormat: Text.PlainText
+        text: strings.t("guide")
+        wrapMode: Text.Wrap
+        horizontalAlignment: Text.AlignHCenter
+        color: Commons.Color.popups.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+      }
       Flickable {
         id: scroll
         anchors.fill: parent
+        anchors.bottomMargin: guide.height
         clip: true
         contentWidth: width
         contentHeight: column.implicitHeight
@@ -479,6 +528,7 @@ BarWidget {
               }
               MenuEntry {
                 row: item.index
+                shortcut: root.shortcuts[item.modelData.key] || ""
                 glyph: item.modelData.glyph || ""
                 label: item.modelData.key
                   ? strings.t(item.modelData.key === "capture" && root.pending ? "resume" : item.modelData.key)

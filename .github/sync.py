@@ -8,7 +8,9 @@ import tarfile
 from urllib.request import urlopen
 
 PLUGIN = "phren0logy.dashtext"
-FILES = {"BarWidget.qml", "Panel.js", "reader.py", "i18n/en.json", "manifest.json"}
+FILES = {"BarWidget.qml", "Panel.js", "reader.py", "manifest.json"}
+# Only import language files already reviewed and shipped in this repository.
+FILES.update(path.as_posix() for path in Path("i18n").glob("*.json"))
 
 
 def version(value):

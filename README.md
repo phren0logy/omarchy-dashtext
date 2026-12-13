@@ -67,6 +67,8 @@ If the menu asks you to install Dashtext, verify the commands above, then choose
 | Drop text or web links | Save directly to Inbox |
 | Click the chevron | Open Quick Capture, Scratchpad, Today’s Note, Search, clipboard history, or a pinned or recent draft |
 
+The menu follows Omarchy’s language, fonts, colors and motion settings. It shows navigation keys and reads configured Dashtext shortcuts when you open it. Older apps without shortcut reporting still work.
+
 Move with the arrow keys, J/K or Tab. Press Enter or Space to choose an item and Esc to close. The menu shows up to three pinned drafts and five recent drafts. Trash stays hidden.
 
 Choose **Capture from clipboard history…** to see up to ten recent text previews. Selecting one saves the text to Inbox and leaves your clipboard untouched. If history changes, reopen the picker to refresh it. Images and entries marked sensitive are excluded. Other clips can still contain private information.
@@ -77,11 +79,10 @@ The widget fetches titles only while the menu is open and requests clipboard pre
 
 ```sh
 omarchy bar set phren0logy.dashtext showTitles false --json
-omarchy bar set phren0logy.dashtext autoRefresh false --json
 omarchy bar set phren0logy.dashtext confirmSaves false --json
 ```
 
-The second command stops the 30-second fallback check. Local save events still update the count and contain no draft text. The third hides save confirmations. Use `true` to restore any default.
+Local save events update the count and contain no draft text. The second command hides save confirmations. Use `true` to restore any default.
 
 ## Update or remove
 
