@@ -8,7 +8,7 @@ import tarfile
 from urllib.request import urlopen
 
 PLUGIN = "phren0logy.dashtext"
-FILES = {"BarWidget.qml", "Panel.js", "i18n/en.json", "manifest.json"}
+FILES = {"BarWidget.qml", "Panel.js", "reader.py", "i18n/en.json", "manifest.json"}
 
 
 def version(value):
@@ -30,8 +30,6 @@ def sync(data, digest):
                     or name not in FILES or member.name != PLUGIN + "/" + name):
                 raise ValueError(member.name)
             files[name] = archive.extractfile(member).read()
-    if files.keys() != FILES:
-        raise ValueError("Widget file set changed, review required")
     manifest = json.loads(files["manifest.json"])
     if manifest["id"] != PLUGIN or manifest["entryPoints"] != {"barWidget": "BarWidget.qml"}:
         raise ValueError("Unexpected plugin identity or entry point")
@@ -39,6 +37,8 @@ def sync(data, digest):
     if version(manifest["version"]) <= version(current["version"]):
         print("No newer widget available")
         return
+    if files.keys() != FILES:
+        raise ValueError("Widget file set changed, review required")
     for name, content in files.items():
         Path(name).write_bytes(content)
     print("Imported widget", manifest["version"])

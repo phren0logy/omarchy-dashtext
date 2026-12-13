@@ -6,7 +6,7 @@ Capture a thought without leaving your current window. Drop text or a web link o
 
 ## Install
 
-This widget uses Omarchy’s Quickshell bar and plugin manager. You’ll need Git and [Dashtext for Omarchy](https://github.com/phren0logy/dashtext) **0.6.0 or later** on Quickshell’s PATH. The plugin installs only the widget. No background service is required.
+This widget uses Omarchy’s Quickshell bar and plugin manager. You’ll need Git, Python 3 at `/usr/bin/python3`, and [Dashtext for Omarchy](https://github.com/phren0logy/dashtext) **0.6.0 or later** on Quickshell’s PATH. The plugin installs only the widget. No background service is required.
 
 Download the Arch package and verify its checksum against the [app release](https://github.com/phren0logy/dashtext/releases). For example, to install version 0.6.0 on x86_64, run these commands from the download directory.
 
@@ -15,6 +15,8 @@ sudo pacman -U ./dashtext-omarchy-0.6.0-1-x86_64.pkg.tar.zst
 dashtext --version
 dashtext list --widget-state
 ```
+
+The widget limits each read to two seconds and accepts up to 128 bytes for the count and 16 KiB each for titles and clipboard history. Closing the menu cancels in-flight reads of titles and clipboard previews.
 
 Search and clipboard history use the app’s Python 3 helpers. Search uses Omarchy’s menu with Walker as a fallback. Failed drops use `notify-send` from libnotify.
 
