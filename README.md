@@ -8,10 +8,34 @@ Capture a thought without leaving your current window. Drop text or a web link o
 
 This widget uses Omarchy’s Quickshell bar and plugin manager. You’ll need Git, Python 3 at `/usr/bin/python3`, and [Dashtext for Omarchy](https://github.com/phren0logy/dashtext) **0.6.0 or later** on Quickshell’s PATH. The plugin installs only the widget. No background service is required.
 
-Download the Arch package and verify its checksum against the [app release](https://github.com/phren0logy/dashtext/releases). For example, to install version 0.6.0 on x86_64, run these commands from the download directory.
+**Already running Dashtext 0.6.0 or later?** Skip to [Enable the widget](#enable-the-widget). Keep your current version if you have opened your library with a newer build.
+
+### Build the app from source
+
+For a fresh x86-64 Arch install, use the [pinned 0.6.0 source](https://github.com/phren0logy/dashtext/tree/6083be8810daa26499393d197c1464c6a6f5381a). You need Rust 1.97 or later, base-devel, clang, cmake, just and the [package dependencies](https://github.com/phren0logy/dashtext/blob/6083be8810daa26499393d197c1464c6a6f5381a/resources/arch/PKGBUILD).
 
 ```sh
-sudo pacman -U ./dashtext-omarchy-0.6.0-1-x86_64.pkg.tar.zst
+git clone --no-checkout https://github.com/phren0logy/dashtext.git dashtext-source
+cd dashtext-source
+git checkout --detach 6083be8810daa26499393d197c1464c6a6f5381a
+git rev-parse HEAD
+```
+
+Check that the printed commit matches the full hash above. Review the source, Cargo.lock, Justfile and package recipe before building. These commands install the app and helper under your home directory without administrator privileges. Existing files are kept.
+
+```sh
+just package-arch &&
+  mkdir -p "$HOME/.local" &&
+  bsdtar -xk -C "$HOME/.local" --strip-components 1 \
+    -f target/arch/dashtext-omarchy-0.6.0-1-x86_64.pkg.tar.zst \
+    usr/bin/dashtext usr/share/dashtext/omarchy
+```
+
+### Enable the widget
+
+Ensure the app is on your PATH. For the build above, include `~/.local/bin`.
+
+```sh
 dashtext --version
 dashtext list --widget-state
 ```
